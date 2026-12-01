@@ -15,6 +15,14 @@ Versioning: [Semantic Versioning](https://semver.org/)
 - **`templates/guardrails.yaml`** — project override tại `.morai/guardrails.yaml` (levels, protected branches, extra paths/patterns). Kill switch `MORAI_GUARD=off`. Tài liệu: `docs/guardrails.md`.
 - Dependency `pyyaml>=6.0` (trước đây chỉ có transitive).
 
+### Fixed
+
+- **`agents/hitl.md`, `agents/judge.md`** — `tools:` chỉ khai báo `mcp__morai-*`, trong khi plugin cài đặt expose tool dưới tên `mcp__plugin_morai_morai-*` → 2 subagent này mất toàn bộ MCP tools ở project dùng plugin. Khai báo cả 2 namespace + test regression `tests/test_agent_frontmatter.py`.
+
+### Changed
+
+- **`skills/security/SKILL.md`** v1.0.1 — `model: sonnet` theo Model Routing (false negative cost > token cost).
+
 ---
 
 ## [0.13.5] — 2026-07-08
