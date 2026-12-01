@@ -82,6 +82,11 @@
       "title": "Slack default channel",
       "description": "Channel nhận notifications, e.g. #dev-pipeline"
     },
+    "SLACK_APPROVERS": {
+      "type": "string",
+      "title": "Slack approvers",
+      "description": "Slack user IDs (U012ABC...) được phép approve gate, cách nhau bằng dấu phẩy — để trống = mọi thành viên channel (không khuyến nghị)"
+    },
     "TELEGRAM_BOT_TOKEN": {
       "type": "string",
       "title": "Telegram Bot Token",
@@ -91,6 +96,11 @@
       "type": "string",
       "title": "Telegram default chat ID",
       "description": "Chat ID nhận notifications — lấy từ @userinfobot hoặc getUpdates"
+    },
+    "TELEGRAM_APPROVERS": {
+      "type": "string",
+      "title": "Telegram approvers",
+      "description": "Telegram user IDs (số) được phép approve gate, cách nhau bằng dấu phẩy — để trống = mọi thành viên group (không khuyến nghị)"
     }
   }
 }

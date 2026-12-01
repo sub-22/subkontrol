@@ -24,6 +24,20 @@ prompt so a human decides. Every deny/ask is appended to `.morai/guardrails.json
 Not covered yet (phase 2): commit/PR approval (G2, waits for G7 `UserPromptSubmit`
 approval capture) and blocking push when the last test run failed (G6, R-004).
 
+## Chat approvals (SK-212)
+
+`request_approval` on Slack / Telegram only counts votes from allowlisted users:
+
+| Variable | Format | Example |
+|----------|--------|---------|
+| `SLACK_APPROVERS` | Slack user IDs, comma/space separated | `U012ABCDEF, U034GHIJKL` |
+| `TELEGRAM_APPROVERS` | Telegram numeric user IDs | `123456789` |
+
+Set them in the plugin config (or `.env` / `~/.morai/config.json` → `slack.approvers`,
+`telegram.approvers`). Reactions/clicks from anyone else are ignored (Telegram shows them a
+"not an approver" alert). **Unset = legacy open mode**: any channel member can approve, and
+the server prints a warning — configure it for any channel with more than one person.
+
 ## Configure / bypass on purpose
 
 Only a human can relax the policy; the agent cannot edit the policy file (G5).
