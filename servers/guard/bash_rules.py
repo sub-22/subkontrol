@@ -14,6 +14,7 @@ from pathlib import Path
 
 from servers.guard.paths import (
     Context,
+    harness_config_violation,
     is_outside_project,
     read_violation,
     resolve,
@@ -99,9 +100,27 @@ def _parse_git(argv: list[str], ctx: Context) -> tuple[str, list[str], Path]:
     return argv[i], argv[i + 1 :], cwd
 
 
+# `git push` options whose value may be passed as the next argument (`-o ci.skip`).
+_PUSH_VALUE_OPTS = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+
+
+def _split_push_args(args: list[str]) -> tuple[list[str], list[str]]:
+    flags: list[str] = []
+    positional: list[str] = []
+    it = iter(args)
+    for arg in it:
+        if arg in _PUSH_VALUE_OPTS:
+            flags.append(arg)
+            next(it, None)  # consume the option value
+        elif arg.startswith("-"):
+            flags.append(arg)
+        else:
+            positional.append(arg)
+    return flags, positional
+
+
 def _push_findings(args: list[str], cwd: Path, policy: Policy) -> Iterator[Finding]:
-    flags = [a for a in args if a.startswith("-")]
-    positional = [a for a in args if not a.startswith("-")]
+    flags, positional = _split_push_args(args)
     refspecs = positional[1:]
     deleting = any(f in ("--delete", "-d") for f in flags)
     force = any(f in ("--force", "-f") or re.fullmatch(r"-[a-zA-Z]*f[a-zA-Z]*", f) for f in flags)
@@ -175,10 +194,13 @@ def _path_findings(argv: list[str], ctx: Context, policy: Policy) -> Iterator[Fi
             continue
         path = resolve(tok, ctx)
         reason = read_violation(path, policy, ctx)
-        if not reason and (writes or argv[idx - 1] in _REDIRECTS):
+        is_write = writes or argv[idx - 1] in _REDIRECTS
+        if not reason and is_write:
             reason = write_violation(path, policy, ctx)
         if reason:
             yield "G5", reason
+        elif is_write and (harness := harness_config_violation(path)):
+            yield "G8", harness
 
 
 def check_bash(command: str, ctx: Context, policy: Policy) -> list[Finding]:

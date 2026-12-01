@@ -16,8 +16,14 @@ POLICY_FILE = ".morai/guardrails.yaml"
 LEVELS = ("deny", "ask", "off")
 
 # G1 protected-branch push · G3 branch create (R-015)
-# G4 destructive ops (R-011) · G5 brain/secrets files
-DEFAULT_LEVELS: dict[str, str] = {"G1": "deny", "G3": "ask", "G4": "ask", "G5": "deny"}
+# G4 destructive ops (R-011) · G5 brain/secrets files · G8 Claude Code settings write
+DEFAULT_LEVELS: dict[str, str] = {
+    "G1": "deny",
+    "G3": "ask",
+    "G4": "ask",
+    "G5": "deny",
+    "G8": "ask",
+}
 DEFAULT_PROTECTED_BRANCHES = ["master", "main", "develop", "release/*"]
 DEFAULT_DENY_WRITE = [POLICY_FILE, ".morai/memory/**", ".morai/pipeline/**"]
 DEFAULT_DENY_READ = [".env", ".env.*"]

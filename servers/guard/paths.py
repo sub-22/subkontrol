@@ -17,8 +17,17 @@ class Context:
     plugin_root: Path | None
 
 
+# Claude Code settings can disable hooks/plugins or set MORAI_GUARD=off → self-disable path.
+HARNESS_CONFIG = [
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    "~/.claude/settings.json",
+    "~/.claude/settings.local.json",
+]
+
+
 def resolve(raw: str, ctx: Context) -> Path:
-    p = Path(os.path.expanduser(raw))
+    p = Path(os.path.expanduser(os.path.expandvars(raw)))
     if not p.is_absolute():
         p = ctx.cwd / p
     return Path(os.path.normpath(p))
@@ -42,7 +51,10 @@ def _matches(path: Path, patterns: list[str], ctx: Context) -> bool:
     except ValueError:
         rel = None
     for pat in patterns:
-        if "/" not in pat:
+        if pat.startswith(("~/", "/")):
+            if fnmatch.fnmatchcase(path.as_posix(), os.path.expanduser(pat)):
+                return True
+        elif "/" not in pat:
             # Bare names (".env") match the basename anywhere, inside or outside the project.
             if fnmatch.fnmatchcase(path.name, pat):
                 return True
@@ -51,6 +63,16 @@ def _matches(path: Path, patterns: list[str], ctx: Context) -> bool:
         ):
             return True
     return False
+
+
+def harness_config_violation(path: Path) -> str | None:
+    """Claude Code settings anywhere (project or user) — matched by path suffix."""
+    posix = path.as_posix()
+    for pat in HARNESS_CONFIG:
+        target = os.path.expanduser(pat) if pat.startswith("~/") else pat
+        if posix == target or posix.endswith("/" + target):
+            return f"'{path}' is Claude Code settings (can disable hooks/guardrails)"
+    return None
 
 
 def read_violation(path: Path, policy: Policy, ctx: Context) -> str | None:

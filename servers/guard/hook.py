@@ -21,12 +21,36 @@ from pathlib import Path
 from typing import Any
 
 from servers.guard.bash_rules import Finding, check_bash
-from servers.guard.paths import Context, read_violation, resolve, write_violation
+from servers.guard.paths import (
+    Context,
+    harness_config_violation,
+    read_violation,
+    resolve,
+    write_violation,
+)
 from servers.guard.policy import POLICY_FILE, Policy, load_policy
 
 _RANK = {"allow": 0, "ask": 1, "deny": 2}
 _FILE_WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 _MCP_RE = re.compile(r"^mcp__.*morai-(git|file)__(\w+)$")
+# Each pattern keeps group 1 (the label) and masks the credential that follows it.
+_SECRET_RES = [
+    re.compile(r"(?i)(\b(?:bearer|basic|token)\s+)[^\s'\"]+"),
+    re.compile(
+        r"(?i)([\w-]*(?:token|secret|password|passwd|pwd|api[_-]?key|auth)[\w-]*\s*[=:]\s*)"
+        r"[^\s'\"&]+"
+    ),
+    re.compile(r"(\s-p)[^\s'\"]+"),  # mysql -pSECRET
+    re.compile(r"(\b)(?:sk|xox[abp]|gh[pousr]|glpat)[-_][A-Za-z0-9_-]{8,}"),
+    re.compile(r"(://)[^/\s:@]+:[^/\s@]+(?=@)"),  # scheme://user:pass@host
+]
+
+
+def redact(text: str) -> str:
+    """Mask credentials before a command is written to the audit log."""
+    for pattern in _SECRET_RES:
+        text = pattern.sub(lambda m: m.group(1) + "***", text)
+    return text
 
 
 def _file_tool_findings(
@@ -35,11 +59,18 @@ def _file_tool_findings(
     raw = inp.get("file_path") or inp.get("notebook_path")
     if not isinstance(raw, str) or not raw:
         return []
-    path = resolve(raw, ctx)
-    reason = (
-        read_violation(path, policy, ctx) if tool == "Read" else write_violation(path, policy, ctx)
-    )
-    return [("G5", reason)] if reason else []
+    return _path_findings(resolve(raw, ctx), write=tool != "Read", ctx=ctx, policy=policy)
+
+
+def _path_findings(path: Path, *, write: bool, ctx: Context, policy: Policy) -> list[Finding]:
+    if not write:
+        reason = read_violation(path, policy, ctx)
+        return [("G5", reason)] if reason else []
+    reason = write_violation(path, policy, ctx)
+    if reason:
+        return [("G5", reason)]
+    harness = harness_config_violation(path)
+    return [("G8", harness)] if harness else []
 
 
 def _mcp_findings(
@@ -49,27 +80,26 @@ def _mcp_findings(
         if op == "push":
             branch = str(inp.get("branch") or "")
             cmd = f"git push origin {branch}" if branch else "git push"
-            # morai-git push always uses --force-with-lease, so only the target branch matters.
-            return [f for f in check_bash(cmd, ctx, policy) if f[0] == "G1"]
+            # morai-git runs in WORKSPACE_ROOT and always uses --force-with-lease,
+            # so only the target branch matters.
+            in_workspace = replace(ctx, cwd=ctx.project_dir)
+            return [f for f in check_bash(cmd, in_workspace, policy) if f[0] == "G1"]
         if op == "create_branch":
             return [("G3", "create branch (R-015: confirm name + base branch)")]
         return []
     raw = inp.get("path")
     if not isinstance(raw, str) or not raw:
         return []
-    path = resolve(
-        raw, replace(ctx, cwd=ctx.project_dir)
-    )  # morai-file paths are workspace-relative
+    # morai-file paths are workspace-relative
+    path = resolve(raw, replace(ctx, cwd=ctx.project_dir))
     if op == "delete_file":
-        reason = write_violation(path, policy, ctx)
-        return [("G5", reason)] if reason else [("G4", f"delete file '{raw}'")]
+        found = _path_findings(path, write=True, ctx=ctx, policy=policy)
+        return found or [("G4", f"delete file '{raw}'")]
     if op in ("write_file", "write_source_file", "append_file", "move_file"):
-        reason = write_violation(path, policy, ctx)
-    elif op == "read_file":
-        reason = read_violation(path, policy, ctx)
-    else:
-        reason = None
-    return [("G5", reason)] if reason else []
+        return _path_findings(path, write=True, ctx=ctx, policy=policy)
+    if op == "read_file":
+        return _path_findings(path, write=False, ctx=ctx, policy=policy)
+    return []
 
 
 def collect_findings(payload: Mapping[str, Any], ctx: Context, policy: Policy) -> list[Finding]:
@@ -122,7 +152,7 @@ def _log(ctx: Context, payload: Mapping[str, Any], decision: str, findings: list
         "decision": decision,
         "tool": payload.get("tool_name"),
         "rules": sorted({r for r, _ in findings}),
-        "detail": str(detail)[:200],
+        "detail": redact(str(detail))[:200],
         "session_id": payload.get("session_id"),
     }
     try:

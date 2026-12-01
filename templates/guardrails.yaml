@@ -9,6 +9,7 @@ rules:
   G3: ask    # create branch (R-015)
   G4: ask    # destructive ops: rm -r, rm outside project, reset --hard, clean -f, branch -D, DROP/TRUNCATE (R-011)
   G5: deny   # write Morai brain files, read/write secrets (.env)
+  G8: ask    # write Claude Code settings (.claude/settings*.json, ~/.claude/settings*.json)
 
 # Replaces the default list. Glob patterns allowed.
 protected_branches: [master, main, develop, "release/*"]

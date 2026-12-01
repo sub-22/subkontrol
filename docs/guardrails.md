@@ -13,10 +13,13 @@ installs Morai, independent of which skill is active.
 | G3 | R-015 | `git checkout -b`, `git switch -c`, `git branch <name>`, `morai-git create_branch` | **ask** |
 | G4 | R-011 / Tier 3 | `rm -r…`, `rm` outside the project, `find -delete`, `git reset --hard`, `git clean -f`, `git branch -d/-D`, remote branch delete, `DROP TABLE/DATABASE/SCHEMA`, `TRUNCATE`, `alembic downgrade`, `migrate reset`, `db:drop`, `morai-file delete_file`, custom `destructive_patterns` | **ask** |
 | G5 | Brain + secrets | Write to `.morai/guardrails.yaml`, `.morai/memory/**`, `.morai/pipeline/**`, the installed plugin dir; read or write `.env`, `.env.*` (except `.env.example/.sample/.template`). Covers Read/Edit/Write/MultiEdit/NotebookEdit, `morai-file`, and Bash | **deny** |
+| G8 | Self-disable | Write to Claude Code settings: `.claude/settings.json`, `.claude/settings.local.json` (any project) and `~/.claude/settings*.json` — these can set `MORAI_GUARD=off`, `disableAllHooks`, or disable the plugin | **ask** |
 
 `deny` blocks the call and tells the model why. `ask` raises the normal Claude Code permission
 prompt so a human decides. Every deny/ask is appended to `.morai/guardrails.jsonl`
-(input for `/morai:kaizen` and `/morai:reflect`).
+(input for `/morai:kaizen` and `/morai:reflect`); credentials in the logged command
+(bearer/basic tokens, `*_TOKEN=`/`password=`, `-pSECRET`, `sk-`/`ghp_`/`xox?-` keys,
+`user:pass@` URLs) are masked as `***`.
 
 Not covered yet (phase 2): commit/PR approval (G2, waits for G7 `UserPromptSubmit`
 approval capture) and blocking push when the last test run failed (G6, R-004).

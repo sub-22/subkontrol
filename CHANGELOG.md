@@ -17,6 +17,7 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ### Fixed
 
+- **Guardrails review fixes (PR #7)** — G1 bypass qua option có value (`git push -o ci.skip origin` trên protected branch bị cho qua); thêm **G8 ask** khi ghi Claude Code settings (đường tự tắt guard qua `MORAI_GUARD`/`disableAllHooks`); mask credentials trong `.morai/guardrails.jsonl`; expand `$VAR` khi resolve path (`rm $HOME/x`); `morai-git push` check branch theo workspace root.
 - **`agents/hitl.md`, `agents/judge.md`** — `tools:` chỉ khai báo `mcp__morai-*`, trong khi plugin cài đặt expose tool dưới tên `mcp__plugin_morai_morai-*` → 2 subagent này mất toàn bộ MCP tools ở project dùng plugin. Khai báo cả 2 namespace + test regression `tests/test_agent_frontmatter.py`.
 
 ### Changed

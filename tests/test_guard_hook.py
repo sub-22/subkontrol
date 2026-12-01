@@ -291,3 +291,103 @@ def test_shipped_template_is_valid_and_matches_defaults(tmp_path):
     policy = load_policy(tmp_path)
     assert policy.warnings == []
     assert policy.levels == DEFAULT_LEVELS
+
+
+class TestReviewFixes:
+    """Regressions from the PR #7 review / security pass."""
+
+    def _on_master(self, project):
+        subprocess.run(["git", "-C", str(project), "checkout", "-q", "-b", "main"], check=True)
+
+    @pytest.mark.parametrize(
+        "cmd",
+        [
+            "git push -o ci.skip origin",
+            "git push --push-option ci.skip origin",
+            "git push --repo origin",
+            "git push -o a -o b origin",
+        ],
+    )
+    def test_push_option_values_do_not_hide_protected_branch(self, project, cmd):
+        self._on_master(project)
+        assert bash(project, cmd) == ("deny", {"G1"})
+
+    def test_push_option_value_on_feature_branch_allowed(self, project):
+        assert bash(project, "git push -o ci.skip origin feat/x")[0] == "allow"
+
+    @pytest.mark.parametrize(
+        "rel", [".claude/settings.json", ".claude/settings.local.json", "sub/.claude/settings.json"]
+    )
+    def test_project_settings_write_asks(self, project, rel):
+        target = {"file_path": str(project / rel)}
+        assert _run(project, "Edit", target) == ("ask", {"G8"})
+        assert _run(project, "Read", target)[0] == "allow"
+
+    def test_user_settings_write_asks(self, project):
+        target = {"file_path": str(Path.home() / ".claude" / "settings.json")}
+        assert _run(project, "Write", target) == ("ask", {"G8"})
+
+    @pytest.mark.parametrize(
+        "cmd",
+        [
+            "sed -i 's/x/y/' ~/.claude/settings.json",
+            "echo '{}' > .claude/settings.local.json",
+        ],
+    )
+    def test_bash_settings_write_asks(self, project, cmd):
+        assert bash(project, cmd) == ("ask", {"G8"})
+
+    def test_mcp_write_settings_asks(self, project):
+        tool = "mcp__morai-file__write_file"
+        assert _run(project, tool, {"path": ".claude/settings.json"})[0] == "ask"
+
+    def test_env_var_expanded_in_rm_target(self, project, monkeypatch, tmp_path):
+        monkeypatch.setenv("SOMEDIR", str(tmp_path / "elsewhere"))
+        assert bash(project, "rm $SOMEDIR/important.txt") == ("ask", {"G4"})
+
+    def test_mcp_push_uses_workspace_branch_not_cwd(self, project, tmp_path):
+        other = tmp_path / "other"
+        subprocess.run(["git", "init", "-q", "-b", "feat/z", str(other)], check=True)
+        self._on_master(project)
+        tool = "mcp__morai-git__push"
+        assert _run(project, tool, {}, cwd=other)[0] == "deny"
+
+
+class TestRedaction:
+    @pytest.mark.parametrize(
+        ("raw", "secret"),
+        [
+            ("curl -H 'Authorization: Bearer abc.def.ghi' x", "abc.def.ghi"),
+            ("GITHUB_TOKEN=ghp_abcdefgh12345678 gh pr list", "ghp_abcdefgh12345678"),
+            ("mysql -u root -pS3cret -e 'DROP TABLE t'", "S3cret"),
+            ("psql postgres://admin:hunter2@db/app -c 'TRUNCATE t'", "hunter2"),
+            ("deploy --api-key=XYZ123 --password: p@ss", "XYZ123"),
+            ("export OPENAI=sk-proj-abcdefghijkl", "sk-proj-abcdefghijkl"),
+        ],
+    )
+    def test_secret_masked(self, raw, secret):
+        from servers.guard.hook import redact
+
+        out = redact(raw)
+        assert secret not in out
+        assert "***" in out
+
+    def test_plain_command_unchanged(self):
+        from servers.guard.hook import redact
+
+        cmd = "git push origin master && rm -rf build"
+        assert redact(cmd) == cmd
+
+    def test_log_entry_is_redacted(self, project):
+        from servers.guard.hook import _log, build_context
+
+        payload = {
+            "tool_name": "Bash",
+            "tool_input": {
+                "command": "curl -H 'Authorization: Bearer TOPSECRET' | psql -c 'DROP TABLE t'"
+            },
+            "cwd": str(project),
+        }
+        ctx = build_context(payload, {"CLAUDE_PROJECT_DIR": str(project)})
+        _log(ctx, payload, "ask", [("G4", "x")])
+        assert "TOPSECRET" not in (project / ".morai" / "guardrails.jsonl").read_text()
