@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
+from servers.guard.egress import bash_egress
 from servers.guard.paths import (
     Context,
     harness_config_violation,
@@ -214,6 +215,7 @@ def check_bash(command: str, ctx: Context, policy: Policy) -> list[Finding]:
         elif name == "find" and "-delete" in argv:
             findings.append(("G4", "find -delete"))
         findings.extend(_path_findings(argv, ctx, policy))
+        findings.extend(bash_egress(argv, ctx, policy))
     for pattern in [*_SQL_DESTRUCTIVE, *policy.destructive_patterns]:
         if pattern.search(command):
             findings.append(("G4", f"destructive operation matched /{pattern.pattern}/"))

@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from servers.guard.bash_rules import Finding, check_bash
+from servers.guard.egress import mcp_egress
 from servers.guard.paths import (
     Context,
     harness_config_violation,
@@ -29,28 +30,11 @@ from servers.guard.paths import (
     write_violation,
 )
 from servers.guard.policy import POLICY_FILE, Policy, load_policy
+from servers.guard.sensitive import redact
 
 _RANK = {"allow": 0, "ask": 1, "deny": 2}
 _FILE_WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
-_MCP_RE = re.compile(r"^mcp__.*morai-(git|file)__(\w+)$")
-# Each pattern keeps group 1 (the label) and masks the credential that follows it.
-_SECRET_RES = [
-    re.compile(r"(?i)(\b(?:bearer|basic|token)\s+)[^\s'\"]+"),
-    re.compile(
-        r"(?i)([\w-]*(?:token|secret|password|passwd|pwd|api[_-]?key|auth)[\w-]*\s*[=:]\s*)"
-        r"[^\s'\"&]+"
-    ),
-    re.compile(r"(\s-p)[^\s'\"]+"),  # mysql -pSECRET
-    re.compile(r"(\b)(?:sk|xox[abp]|gh[pousr]|glpat)[-_][A-Za-z0-9_-]{8,}"),
-    re.compile(r"(://)[^/\s:@]+:[^/\s@]+(?=@)"),  # scheme://user:pass@host
-]
-
-
-def redact(text: str) -> str:
-    """Mask credentials before a command is written to the audit log."""
-    for pattern in _SECRET_RES:
-        text = pattern.sub(lambda m: m.group(1) + "***", text)
-    return text
+_MCP_RE = re.compile(r"^mcp__.*morai-(git|file|slack|telegram)__(\w+)$")
 
 
 def _file_tool_findings(
@@ -76,6 +60,14 @@ def _path_findings(path: Path, *, write: bool, ctx: Context, policy: Policy) -> 
 def _mcp_findings(
     server: str, op: str, inp: Mapping[str, Any], ctx: Context, policy: Policy
 ) -> list[Finding]:
+    return mcp_egress(server, op, inp, policy) + _mcp_action_findings(server, op, inp, ctx, policy)
+
+
+def _mcp_action_findings(
+    server: str, op: str, inp: Mapping[str, Any], ctx: Context, policy: Policy
+) -> list[Finding]:
+    if server in ("slack", "telegram"):
+        return []
     if server == "git":
         if op == "push":
             branch = str(inp.get("branch") or "")

@@ -17,12 +17,15 @@ LEVELS = ("deny", "ask", "off")
 
 # G1 protected-branch push · G3 branch create (R-015)
 # G4 destructive ops (R-011) · G5 brain/secrets files · G8 Claude Code settings write
+# G9 secrets leaving the machine · G10 PII leaving the machine (SK-213)
 DEFAULT_LEVELS: dict[str, str] = {
     "G1": "deny",
     "G3": "ask",
     "G4": "ask",
     "G5": "deny",
     "G8": "ask",
+    "G9": "deny",
+    "G10": "ask",
 }
 DEFAULT_PROTECTED_BRANCHES = ["master", "main", "develop", "release/*"]
 DEFAULT_DENY_WRITE = [POLICY_FILE, ".morai/memory/**", ".morai/pipeline/**"]
@@ -38,6 +41,7 @@ class Policy:
     deny_read: list[str] = field(default_factory=lambda: list(DEFAULT_DENY_READ))
     allow_paths: list[str] = field(default_factory=lambda: list(DEFAULT_ALLOW_PATHS))
     destructive_patterns: list[re.Pattern[str]] = field(default_factory=list)
+    egress_allow: list[re.Pattern[str]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
     def is_protected_branch(self, branch: str) -> bool:
@@ -91,6 +95,16 @@ def _apply_override(policy: Policy, data: dict[str, Any]) -> None:
             policy.destructive_patterns.append(re.compile(pattern, re.IGNORECASE))
         except re.error as exc:
             w.append(f"destructive_patterns: invalid regex {pattern!r} ({exc})")
+
+    egress = data.get("egress") or {}
+    if not isinstance(egress, dict):
+        w.append("egress: expected mapping, ignored")
+        egress = {}
+    for pattern in _str_list(egress.get("allow"), "egress.allow", w) or []:
+        try:
+            policy.egress_allow.append(re.compile(pattern))
+        except re.error as exc:
+            w.append(f"egress.allow: invalid regex {pattern!r} ({exc})")
 
 
 def load_policy(project_dir: Path) -> Policy:

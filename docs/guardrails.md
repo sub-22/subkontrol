@@ -14,6 +14,8 @@ installs Morai, independent of which skill is active.
 | G4 | R-011 / Tier 3 | `rm -r…`, `rm` outside the project, `find -delete`, `git reset --hard`, `git clean -f`, `git branch -d/-D`, remote branch delete, `DROP TABLE/DATABASE/SCHEMA`, `TRUNCATE`, `alembic downgrade`, `migrate reset`, `db:drop`, `morai-file delete_file`, custom `destructive_patterns` | **ask** |
 | G5 | Brain + secrets | Write to `.morai/guardrails.yaml`, `.morai/memory/**`, `.morai/pipeline/**`, the installed plugin dir; read or write `.env`, `.env.*` (except `.env.example/.sample/.template`). Covers Read/Edit/Write/MultiEdit/NotebookEdit, `morai-file`, and Bash | **deny** |
 | G8 | Self-disable | Write to Claude Code settings: `.claude/settings.json`, `.claude/settings.local.json` (any project) and `~/.claude/settings*.json` — these can set `MORAI_GUARD=off`, `disableAllHooks`, or disable the plugin | **ask** |
+| G9 | Egress: secrets | Outgoing text contains a credential — private key, AWS/GitHub/GitLab/Slack/`sk-`/Google/Telegram token, JWT, `password=…`/`token=…` with a real value, `Bearer …`, `user:pass@` URL. Scanned: `morai-slack`/`morai-telegram` `send_message` + `request_approval`, `morai-git` `create_pr`/`update_pr`/`post_pr_comment`/`add_pr_comment`/`commit`, Bash `gh …` (incl. `--body-file`), `git commit -m/-F`, `curl`/`wget` request bodies (incl. `@file`, `-T`, `-F f=@file`) | **deny** |
+| G10 | Egress: PII | Same channels; email (except `example.*`, GitHub noreply), VN phone, payment card (brand + length + Luhn), CCCD/CMND next to its keyword | **ask** |
 
 `deny` blocks the call and tells the model why. `ask` raises the normal Claude Code permission
 prompt so a human decides. Every deny/ask is appended to `.morai/guardrails.jsonl`
@@ -23,6 +25,11 @@ prompt so a human decides. Every deny/ask is appended to `.morai/guardrails.json
 
 Not covered yet (phase 2): commit/PR approval (G2, waits for G7 `UserPromptSubmit`
 approval capture) and blocking push when the last test run failed (G6, R-004).
+
+Placeholders are not secrets: `${VAR}`, `$VAR`, `<your-key>`, `***`, `xxx`. Request
+*headers* of `curl` (e.g. `Authorization: Bearer $TOKEN`) are not scanned — only bodies —
+because sending a credential to the API it belongs to is not a leak. Team-internal values
+can be excluded with `egress.allow` regexes in `.morai/guardrails.yaml`.
 
 ## Chat approvals (SK-212)
 

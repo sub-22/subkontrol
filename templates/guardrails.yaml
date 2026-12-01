@@ -10,6 +10,8 @@ rules:
   G4: ask    # destructive ops: rm -r, rm outside project, reset --hard, clean -f, branch -D, DROP/TRUNCATE (R-011)
   G5: deny   # write Morai brain files, read/write secrets (.env)
   G8: ask    # write Claude Code settings (.claude/settings*.json, ~/.claude/settings*.json)
+  G9: deny   # secrets in outgoing data (Slack/Telegram, PR body/comment, commit msg, gh, curl/wget body)
+  G10: ask   # PII in outgoing data (email, VN phone, card number, CCCD/CMND)
 
 # Replaces the default list. Glob patterns allowed.
 protected_branches: [master, main, develop, "release/*"]
@@ -23,3 +25,7 @@ paths:
 
 # Extra case-insensitive regexes on Bash commands → G4.
 destructive_patterns: []  # e.g. ['\bkubectl\s+delete\b', '\bterraform\s+destroy\b']
+
+# Regexes removed from outgoing text before the G9/G10 scan (e.g. team emails that are fine to share).
+egress:
+  allow: []               # e.g. ['[\w.]+@mycompany\.com']
