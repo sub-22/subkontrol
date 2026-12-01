@@ -2189,7 +2189,7 @@ wheels = [
 
 [[package]]
 name = "subkontrol"
-version = "0.13.0"
+version = "0.14.0"
 source = { editable = "." }
 dependencies = [
     { name = "anyio" },
@@ -2200,6 +2200,7 @@ dependencies = [
     { name = "httpx" },
     { name = "mcp" },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
     { name = "slack-sdk" },
 ]
 
@@ -2224,6 +2225,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23.0" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.3.0" },
     { name = "slack-sdk", specifier = ">=3.27.0" },
 ]

@@ -7,6 +7,16 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [0.14.0] — 2026-12-01
+
+### Added
+
+- **Guardrail hooks (SK-201)** — `hooks/hooks.json` + `hooks/guard.sh` + `servers/guard/`: `PreToolUse` hook enforce ở tầng harness, không phụ thuộc prompt. G1 deny push/delete/force-push lên protected branch · G3 ask khi tạo branch (R-015) · G4 ask cho thao tác destructive (R-011: `rm -r`, `reset --hard`, `clean -f`, `branch -D`, `DROP/TRUNCATE`, `morai-file delete_file`…) · G5 deny ghi brain files (`.morai/memory|pipeline`, policy file, plugin dir) và đọc/ghi `.env`. Log mọi deny/ask vào `.morai/guardrails.jsonl`. Latency ~30ms/call.
+- **`templates/guardrails.yaml`** — project override tại `.morai/guardrails.yaml` (levels, protected branches, extra paths/patterns). Kill switch `MORAI_GUARD=off`. Tài liệu: `docs/guardrails.md`.
+- Dependency `pyyaml>=6.0` (trước đây chỉ có transitive).
+
+---
+
 ## [0.13.5] — 2026-07-08
 
 ### Changed

@@ -1,0 +1,17 @@
+{
+  "description": "Morai guardrails (SK-201): harness-level enforcement for protected branches, R-011, R-015, brain/secrets files",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|mcp__.*morai-(git|file)__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

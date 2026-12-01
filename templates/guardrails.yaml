@@ -1,0 +1,24 @@
+# Morai guardrails — project override (copy to .morai/guardrails.yaml)
+# Built-in defaults apply when this file is absent. See docs/guardrails.md.
+# This file is write-protected for the agent (G5): only a human edits it.
+version: 1
+
+# Level per rule: deny | ask | "off"   (quote "off" — bare off is YAML boolean)
+rules:
+  G1: deny   # push / delete / force-push to a protected branch
+  G3: ask    # create branch (R-015)
+  G4: ask    # destructive ops: rm -r, rm outside project, reset --hard, clean -f, branch -D, DROP/TRUNCATE (R-011)
+  G5: deny   # write Morai brain files, read/write secrets (.env)
+
+# Replaces the default list. Glob patterns allowed.
+protected_branches: [master, main, develop, "release/*"]
+
+# Additive to the built-ins (a project can tighten, not drop them).
+# Patterns without "/" match the basename anywhere; others match project-relative paths.
+paths:
+  deny_write: []          # e.g. ["migrations/**", "infra/prod/**"]
+  deny_read: []           # e.g. ["*.pem", "secrets/**"]
+  allow: []               # exceptions, e.g. [".env.test"]
+
+# Extra case-insensitive regexes on Bash commands → G4.
+destructive_patterns: []  # e.g. ['\bkubectl\s+delete\b', '\bterraform\s+destroy\b']
