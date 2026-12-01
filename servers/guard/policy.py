@@ -18,6 +18,8 @@ LEVELS = ("deny", "ask", "off")
 # G1 protected-branch push · G3 branch create (R-015)
 # G4 destructive ops (R-011) · G5 brain/secrets files · G8 Claude Code settings write
 # G9 secrets leaving the machine · G10 PII leaving the machine (SK-213)
+# G11 untrusted external content / prompt injection, PostToolUse (SK-214):
+#     ask = note + warning in context, deny = also `decision: block` on detection
 DEFAULT_LEVELS: dict[str, str] = {
     "G1": "deny",
     "G3": "ask",
@@ -26,6 +28,7 @@ DEFAULT_LEVELS: dict[str, str] = {
     "G8": "ask",
     "G9": "deny",
     "G10": "ask",
+    "G11": "ask",
 }
 DEFAULT_PROTECTED_BRANCHES = ["master", "main", "develop", "release/*"]
 DEFAULT_DENY_WRITE = [POLICY_FILE, ".morai/memory/**", ".morai/pipeline/**"]

@@ -1,9 +1,11 @@
-"""PreToolUse hook entrypoint — `python -m servers.guard.hook` (wired by hooks/hooks.json).
+"""Hook entrypoint — `python -m servers.guard.hook` (wired by hooks/hooks.json).
 
-Reads the hook payload on stdin and answers with a permissionDecision:
+PreToolUse: answers with a permissionDecision
   deny → tool call blocked, reason returned to the model
   ask  → Claude Code shows a permission prompt to the human
-Silent exit 0 → normal permission flow continues.
+  silent exit 0 → normal permission flow continues.
+PostToolUse: G11 — adds an "untrusted content" note (and injection warning) to results
+  from external sources; see servers/guard/untrusted.py.
 
 Kill switch: MORAI_GUARD=off in the environment Claude Code was launched with.
 """
@@ -31,6 +33,7 @@ from servers.guard.paths import (
 )
 from servers.guard.policy import POLICY_FILE, Policy, load_policy
 from servers.guard.sensitive import redact
+from servers.guard.untrusted import evaluate_post, note
 
 _RANK = {"allow": 0, "ask": 1, "deny": 2}
 _FILE_WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -133,12 +136,19 @@ def build_context(payload: Mapping[str, Any], env: Mapping[str, str]) -> Context
     )
 
 
-def _log(ctx: Context, payload: Mapping[str, Any], decision: str, findings: list[Finding]) -> None:
+def _log(
+    ctx: Context,
+    payload: Mapping[str, Any],
+    decision: str,
+    findings: list[Finding],
+    detail: str | None = None,
+) -> None:
     morai_dir = ctx.project_dir / ".morai"
     if not morai_dir.is_dir():
         return
     inp = payload.get("tool_input") or {}
-    detail = inp.get("command") or inp.get("file_path") or inp.get("path") or ""
+    if detail is None:
+        detail = str(inp.get("command") or inp.get("file_path") or inp.get("path") or "")
     entry = {
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "decision": decision,
@@ -186,12 +196,43 @@ def _emit(decision: str, reason: str) -> None:
     print(json.dumps(out, ensure_ascii=False))
 
 
+def post_tool_output(payload: Mapping[str, Any], env: Mapping[str, str]) -> dict | None:
+    """PostToolUse (G11): hook output for an external-content result, or None."""
+    result = evaluate_post(payload)
+    if result is None:
+        return None
+    source, labels = result
+    ctx = build_context(payload, env)
+    level = load_policy(ctx.project_dir).levels.get("G11", "off")
+    if level == "off":
+        return None
+    text = note(source, labels)
+    out: dict[str, Any] = {
+        "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}
+    }
+    if labels:
+        _log(ctx, payload, "warn", [("G11", ", ".join(labels))], detail=f"{source}: {labels}")
+        if level == "deny":
+            out["decision"] = "block"
+            out["reason"] = text
+    return out
+
+
 def main() -> int:
     if os.environ.get("MORAI_GUARD", "").lower() == "off":
         return 0
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:
+        return 0
+    if payload.get("hook_event_name") == "PostToolUse":
+        try:
+            out = post_tool_output(payload, os.environ)
+        except Exception as exc:  # never break a tool result
+            print(f"morai-guard: G11 error, skipping: {exc}", file=sys.stderr)
+            return 0
+        if out:
+            print(json.dumps(out, ensure_ascii=False))
         return 0
     try:
         decision, findings, ctx = evaluate(payload, os.environ)

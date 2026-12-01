@@ -12,6 +12,7 @@ rules:
   G8: ask    # write Claude Code settings (.claude/settings*.json, ~/.claude/settings*.json)
   G9: deny   # secrets in outgoing data (Slack/Telegram, PR body/comment, commit msg, gh, curl/wget body)
   G10: ask   # PII in outgoing data (email, VN phone, card number, CCCD/CMND)
+  G11: ask   # external content (Jira/Confluence/PR/chat/RAG/web): untrusted note + injection warning; deny = also block
 
 # Replaces the default list. Glob patterns allowed.
 protected_branches: [master, main, develop, "release/*"]
