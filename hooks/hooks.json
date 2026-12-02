@@ -1,0 +1,29 @@
+{
+  "description": "Morai guardrails (SK-201, SK-211): protected branches, destructive ops, brain/secrets files, settings, egress secrets/PII, untrusted external content",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit|mcp__.*morai-(git|file|slack|telegram)__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "WebFetch|mcp__.*morai-(jira|confluence|slack|telegram|rag)__.*|mcp__.*morai-git__(get_pr_detail|get_pr_diff|list_open_prs|get_open_pr)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

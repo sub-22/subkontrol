@@ -5,6 +5,7 @@ import time
 import httpx
 from mcp.server.fastmcp import FastMCP
 
+from servers._approvers import is_approver, load_approvers, warn_if_open
 from servers._env import resolve
 
 mcp = FastMCP("morai-telegram")
@@ -115,6 +116,8 @@ def request_approval(
     text = f"*Approval needed*\n{message}"
     if context:
         text += f"\n\n_{context}_"
+    approvers = load_approvers("TELEGRAM_APPROVERS")
+    warn_if_open("TELEGRAM_APPROVERS", approvers)
     keyboard = {
         "inline_keyboard": [
             [
@@ -144,6 +147,15 @@ def request_approval(
             last_update_id = upd["update_id"]
             cq = upd.get("callback_query")
             if not cq or cq.get("message", {}).get("message_id") != sent_message_id:
+                continue
+            if not is_approver(cq.get("from", {}).get("id"), approvers):
+                # Non-approver click: acknowledge and keep waiting (SK-212).
+                _call(
+                    "answerCallbackQuery",
+                    callback_query_id=cq["id"],
+                    text="⛔ You are not an approver for this gate",
+                    show_alert=True,
+                )
                 continue
             answer = "approve" if cq["data"] == "approve" else "reject"
             _call("answerCallbackQuery", callback_query_id=cq["id"])

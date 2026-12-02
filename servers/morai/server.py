@@ -5,6 +5,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from servers._approvers import any_approver, load_approvers, warn_if_open
 from servers._env import resolve
 
 mcp = FastMCP("morai-slack")
@@ -97,6 +98,17 @@ def get_pending_messages(channel: str, since_ts: str | None = None) -> list[dict
     ]
 
 
+def _voted(reactions: list[dict], name: str, approvers: frozenset[str]) -> bool:
+    """Only reactions from allowlisted approvers count (SK-212); open mode counts anyone."""
+    for r in reactions:
+        if r.get("name") != name:
+            continue
+        if not approvers:
+            return int(r.get("count", 0)) > 0
+        return any_approver(r.get("users", []), approvers)
+    return False
+
+
 @mcp.tool()
 def request_approval(
     channel: str,
@@ -124,6 +136,10 @@ def request_approval(
     if context:
         body += f"\n\n_{context}_"
     body += "\n\nReact ✅ to approve or ❌ to reject."
+    approvers = load_approvers("SLACK_APPROVERS")
+    warn_if_open("SLACK_APPROVERS", approvers)
+    if approvers:
+        body += "\n_Only designated approvers count._"
 
     post_resp = client.chat_postMessage(channel=channel, text=body)
     msg_ts = post_resp["ts"]
@@ -131,13 +147,12 @@ def request_approval(
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
         time.sleep(5)
-        react_resp = client.reactions_get(channel=channel, timestamp=msg_ts)
-        reactions = {
-            r["name"]: r["count"] for r in react_resp.get("message", {}).get("reactions", [])
-        }
-        if reactions.get("white_check_mark", 0) > 0:
+        # full=True: complete user lists, so an approver is never hidden by truncation.
+        react_resp = client.reactions_get(channel=channel, timestamp=msg_ts, full=True)
+        reactions = react_resp.get("message", {}).get("reactions", [])
+        if _voted(reactions, "white_check_mark", approvers):
             return "approved"
-        if reactions.get("x", 0) > 0:
+        if _voted(reactions, "x", approvers):
             return "rejected"
 
     return "timeout"

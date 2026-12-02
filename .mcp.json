@@ -87,7 +87,8 @@
       "env": {
         "SLACK_BOT_TOKEN": "${user_config.SLACK_BOT_TOKEN}",
         "SLACK_APP_TOKEN": "${user_config.SLACK_APP_TOKEN}",
-        "SLACK_CHANNEL": "${user_config.SLACK_CHANNEL}"
+        "SLACK_CHANNEL": "${user_config.SLACK_CHANNEL}",
+        "SLACK_APPROVERS": "${user_config.SLACK_APPROVERS}"
       }
     },
     "morai-telegram": {
@@ -96,7 +97,8 @@
       "args": ["run", "--project", "${CLAUDE_PLUGIN_ROOT}", "python", "-m", "servers.telegram.server"],
       "env": {
         "TELEGRAM_BOT_TOKEN": "${user_config.TELEGRAM_BOT_TOKEN}",
-        "TELEGRAM_CHAT_ID": "${user_config.TELEGRAM_CHAT_ID}"
+        "TELEGRAM_CHAT_ID": "${user_config.TELEGRAM_CHAT_ID}",
+        "TELEGRAM_APPROVERS": "${user_config.TELEGRAM_APPROVERS}"
       }
     },
     "morai-test": {
