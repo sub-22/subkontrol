@@ -72,6 +72,14 @@ def _luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+def _looks_secret(value: str) -> bool:
+    """Real credentials mix letters+digits (or symbols); prose and code refs do not."""
+    if _PLACEHOLDER.match(value) or "(" in value or "[" in value:
+        return False
+    mixed = re.search(r"[A-Za-z]", value) and re.search(r"\d", value)
+    return bool(mixed or re.search(r"[!@#$%^*]", value))
+
+
 def strip_allowed(text: str, allow: Iterable[re.Pattern[str]]) -> str:
     for pattern in allow:
         text = pattern.sub(" ", text)
@@ -80,9 +88,9 @@ def strip_allowed(text: str, allow: Iterable[re.Pattern[str]]) -> str:
 
 def find_secrets(text: str) -> list[str]:
     labels = [label for label, rx in _SECRET_PATTERNS if rx.search(text)]
-    if any(not _PLACEHOLDER.match(m.group(1)) for m in _ASSIGNMENT.finditer(text)):
+    if any(_looks_secret(m.group(1)) for m in _ASSIGNMENT.finditer(text)):
         labels.append("credential assignment (password/token/key=…)")
-    if any(not _PLACEHOLDER.match(m.group(1)) for m in _AUTH_HEADER.finditer(text)):
+    if any(_looks_secret(m.group(1)) for m in _AUTH_HEADER.finditer(text)):
         labels.append("Authorization bearer/basic value")
     return labels
 

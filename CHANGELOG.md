@@ -9,6 +9,15 @@ Versioning: [Semantic Versioning](https://semver.org/)
 
 ## [0.14.0] — 2026-12-01
 
+### Fixed (re-review)
+- Shell `#` no longer hides the rest of a Bash command from the G1/G4/G5 rules
+- `morai-file move_file` is checked on both source and destination (G5)
+- `Grep`/`Glob` `path`/`glob` input checked against `deny_read`
+- Secret scan understands `git commit -am`, `-m"…"`, `curl -sd`, `-d@file`
+- Credential-assignment heuristic requires a secret-looking value (no more blocks on `max_tokens=1000000`)
+- `guard.sh` falls back to `uv run` when no venv is found; unreadable policy makes pushes ask
+- `deny_read` now covers `*.pem`, `~/.aws/credentials`, `~/.ssh/id_*`, `~/.netrc`, `~/.pgpass`, `~/.kube/config`, `~/.docker/config.json`; G4 asks on `DELETE`/`UPDATE` without `WHERE`
+
 ### Added
 
 - **Guardrail hooks (SK-201)** — `hooks/hooks.json` + `hooks/guard.sh` + `servers/guard/`: `PreToolUse` hook enforce ở tầng harness, không phụ thuộc prompt. G1 deny push/delete/force-push lên protected branch · G3 ask khi tạo branch (R-015) · G4 ask cho thao tác destructive (R-011: `rm -r`, `reset --hard`, `clean -f`, `branch -D`, `DROP/TRUNCATE`, `morai-file delete_file`…) · G5 deny ghi brain files (`.morai/memory|pipeline`, policy file, plugin dir) và đọc/ghi `.env`. Log mọi deny/ask vào `.morai/guardrails.jsonl`. Latency ~30ms/call.

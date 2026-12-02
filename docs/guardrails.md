@@ -11,8 +11,8 @@ installs Morai, independent of which skill is active.
 |----|---------|----------|---------|
 | G1 | Protected branch | `git push` (Bash or `morai-git push`) to / delete of a protected branch; `push --all/--mirror`; force push without `--force-with-lease` (`-f`, `+ref`); bare `git push` when the current branch cannot be determined | **deny** |
 | G3 | R-015 | `git checkout -b`, `git switch -c`, `git branch <name>`, `morai-git create_branch` | **ask** |
-| G4 | R-011 / Tier 3 | `rm -r…`, `rm` outside the project, `find -delete`, `git reset --hard`, `git clean -f`, `git branch -d/-D`, remote branch delete, `DROP TABLE/DATABASE/SCHEMA`, `TRUNCATE`, `alembic downgrade`, `migrate reset`, `db:drop`, `morai-file delete_file`, custom `destructive_patterns` | **ask** |
-| G5 | Brain + secrets | Write to `.morai/guardrails.yaml`, `.morai/memory/**`, `.morai/pipeline/**`, the installed plugin dir; read or write `.env`, `.env.*` (except `.env.example/.sample/.template`). Covers Read/Edit/Write/MultiEdit/NotebookEdit, `morai-file`, and Bash | **deny** |
+| G4 | R-011 / Tier 3 | `rm -r…`, `rm` outside the project, `find -delete`, `git reset --hard`, `git clean -f`, `git branch -d/-D`, remote branch delete, `DROP TABLE/DATABASE/SCHEMA`, `TRUNCATE`, `DELETE FROM` / `UPDATE … SET` without `WHERE`, `alembic downgrade`, `migrate reset`, `db:drop`, `morai-file delete_file`, custom `destructive_patterns` | **ask** |
+| G5 | Brain + secrets | Write to `.morai/guardrails.yaml`, `.morai/memory/**`, `.morai/pipeline/**`, the installed plugin dir; read or write `.env`, `.env.*`, `*.pem`, `~/.aws/credentials`, `~/.ssh/id_*`, `~/.netrc`, `~/.pgpass`, `~/.kube/config`, `~/.docker/config.json` (except `.env.example/.sample/.template`, `*.pub`). Covers Read/Grep/Glob/Edit/Write/MultiEdit/NotebookEdit, `morai-file` (incl. `move_file` source + destination), and Bash | **deny** |
 | G8 | Self-disable | Write to Claude Code settings: `.claude/settings.json`, `.claude/settings.local.json` (any project) and `~/.claude/settings*.json` — these can set `MORAI_GUARD=off`, `disableAllHooks`, or disable the plugin | **ask** |
 | G9 | Egress: secrets | Outgoing text contains a credential — private key, AWS/GitHub/GitLab/Slack/`sk-`/Google/Telegram token, JWT, `password=…`/`token=…` with a real value, `Bearer …`, `user:pass@` URL. Scanned: `morai-slack`/`morai-telegram` `send_message` + `request_approval`, `morai-git` `create_pr`/`update_pr`/`post_pr_comment`/`add_pr_comment`/`commit`, Bash `gh …` (incl. `--body-file`), `git commit -m/-F`, `curl`/`wget` request bodies (incl. `@file`, `-T`, `-F f=@file`) | **deny** |
 | G10 | Egress: PII | Same channels; email (except `example.*`, GitHub noreply), VN phone, payment card (brand + length + Luhn), CCCD/CMND next to its keyword | **ask** |
@@ -83,7 +83,9 @@ built-in defaults (strict) and prints a warning.
 
 - Bash parsing is best-effort (`shlex` + `&&`/`;`/`|` split, `sh -c` unwrapped). It stops the
   commands an agent writes in practice, not deliberate obfuscation (`eval`, base64, scripts).
-- `Grep`/`Glob` are not matched; a `.env` value can still surface through a recursive grep.
+- `Grep`/`Glob` are checked only on their `path`/`glob` input; a recursive grep over a directory that contains `.env` is not caught.
+- Symlinks are not resolved (`ln -s .env x; cat x`).
+- If PyYAML is unavailable and `.morai/guardrails.yaml` cannot be loaded, pushes ask for confirmation instead of silently using defaults.
 - Fail-open: an internal hook error allows the call (with a stderr warning), **except**
   anything that looks like a push, which is denied (G1 fails closed).
 - Developing subkontrol itself with `--plugin-dir .`: the plugin-dir write protection is

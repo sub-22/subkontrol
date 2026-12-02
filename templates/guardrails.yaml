@@ -21,7 +21,7 @@ protected_branches: [master, main, develop, "release/*"]
 # Patterns without "/" match the basename anywhere; others match project-relative paths.
 paths:
   deny_write: []          # e.g. ["migrations/**", "infra/prod/**"]
-  deny_read: []           # e.g. ["*.pem", "secrets/**"]
+  deny_read: []           # added to built-ins (.env*, *.pem, ~/.aws/credentials, ~/.ssh/id_* …)
   allow: []               # exceptions, e.g. [".env.test"]
 
 # Extra case-insensitive regexes on Bash commands → G4.

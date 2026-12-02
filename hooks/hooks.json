@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|mcp__.*morai-(git|file|slack|telegram)__.*",
+        "matcher": "Bash|Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit|mcp__.*morai-(git|file|slack|telegram)__.*",
         "hooks": [
           {
             "type": "command",

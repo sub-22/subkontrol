@@ -37,6 +37,8 @@ _SQL_DESTRUCTIVE = [
         r"\balembic\s+downgrade\b",
         r"\bmigrate\s+reset\b",
         r"\bdb:drop\b",
+        r"\bdelete\s+from\s+[\w.\"`]+(?![^;]*\bwhere\b)",  # DELETE without WHERE
+        r"\bupdate\s+[\w.\"`]+\s+set\s+[\w\"`]+\s*=(?![^;]*\bwhere\b)",  # UPDATE without WHERE
     )
 ]
 
@@ -44,6 +46,7 @@ _SQL_DESTRUCTIVE = [
 def _tokenize(command: str) -> list[str]:
     lex = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=True)
     lex.whitespace_split = True
+    lex.commenters = ""  # `#` must not hide the rest of the command (git push origin feat#1)
     try:
         return list(lex)
     except ValueError:  # unbalanced quotes — degrade to whitespace split

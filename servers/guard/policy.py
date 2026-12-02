@@ -32,8 +32,18 @@ DEFAULT_LEVELS: dict[str, str] = {
 }
 DEFAULT_PROTECTED_BRANCHES = ["master", "main", "develop", "release/*"]
 DEFAULT_DENY_WRITE = [POLICY_FILE, ".morai/memory/**", ".morai/pipeline/**"]
-DEFAULT_DENY_READ = [".env", ".env.*"]
-DEFAULT_ALLOW_PATHS = [".env.example", ".env.sample", ".env.template"]
+DEFAULT_DENY_READ = [
+    ".env",
+    ".env.*",
+    "*.pem",
+    "~/.aws/credentials",
+    "~/.ssh/id_*",
+    "~/.netrc",
+    "~/.pgpass",
+    "~/.kube/config",
+    "~/.docker/config.json",
+]
+DEFAULT_ALLOW_PATHS = [".env.example", ".env.sample", ".env.template", "*.pub"]
 
 
 @dataclass
@@ -46,6 +56,7 @@ class Policy:
     destructive_patterns: list[re.Pattern[str]] = field(default_factory=list)
     egress_allow: list[re.Pattern[str]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    degraded: bool = False  # override file exists but could not be loaded
 
     def is_protected_branch(self, branch: str) -> bool:
         return any(fnmatch.fnmatchcase(branch, p) for p in self.protected_branches)
@@ -123,11 +134,13 @@ def load_policy(project_dir: Path) -> Policy:
         import yaml  # PyYAML — available in the plugin venv
     except ImportError:
         policy.warnings.append(f"{POLICY_FILE} present but PyYAML missing — using defaults")
+        policy.degraded = True
         return policy
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
         policy.warnings.append(f"{POLICY_FILE} unreadable ({exc}) — using defaults")
+        policy.degraded = True
         return policy
     if not isinstance(data, dict):
         policy.warnings.append(f"{POLICY_FILE}: top level must be a mapping — using defaults")

@@ -60,6 +60,19 @@ def _path_findings(path: Path, *, write: bool, ctx: Context, policy: Policy) -> 
     return [("G8", harness)] if harness else []
 
 
+def _search_tool_findings(inp: Mapping[str, Any], ctx: Context, policy: Policy) -> list[Finding]:
+    """Grep/Glob would print secrets-file contents or names: apply the G5 read rule."""
+    found: list[Finding] = []
+    raw = inp.get("path")
+    if isinstance(raw, str) and raw:
+        found += _path_findings(resolve(raw, ctx), write=False, ctx=ctx, policy=policy)
+    glob = inp.get("glob")  # Grep --glob filter: `.env`, `*.pem`, `.env*`
+    if isinstance(glob, str) and glob:
+        for candidate in (glob, glob.replace("*", ".x")):  # `.env*` must hit `.env.*`
+            found += _path_findings(resolve(candidate, ctx), write=False, ctx=ctx, policy=policy)
+    return found
+
+
 def _mcp_findings(
     server: str, op: str, inp: Mapping[str, Any], ctx: Context, policy: Policy
 ) -> list[Finding]:
@@ -82,15 +95,23 @@ def _mcp_action_findings(
         if op == "create_branch":
             return [("G3", "create branch (R-015: confirm name + base branch)")]
         return []
+    # morai-file paths are workspace-relative
+    wctx = replace(ctx, cwd=ctx.project_dir)
+    if op == "move_file":
+        found: list[Finding] = []
+        for key, write in (("source", True), ("destination", True)):
+            moved = inp.get(key)
+            if isinstance(moved, str) and moved:
+                found += _path_findings(resolve(moved, wctx), write=write, ctx=ctx, policy=policy)
+        return found
     raw = inp.get("path")
     if not isinstance(raw, str) or not raw:
         return []
-    # morai-file paths are workspace-relative
-    path = resolve(raw, replace(ctx, cwd=ctx.project_dir))
+    path = resolve(raw, wctx)
     if op == "delete_file":
         found = _path_findings(path, write=True, ctx=ctx, policy=policy)
         return found or [("G4", f"delete file '{raw}'")]
-    if op in ("write_file", "write_source_file", "append_file", "move_file"):
+    if op in ("write_file", "write_source_file", "append_file"):
         return _path_findings(path, write=True, ctx=ctx, policy=policy)
     if op == "read_file":
         return _path_findings(path, write=False, ctx=ctx, policy=policy)
@@ -104,12 +125,23 @@ def collect_findings(payload: Mapping[str, Any], ctx: Context, policy: Policy) -
         return []
     if tool == "Bash":
         return check_bash(str(inp.get("command") or ""), ctx, policy)
+    if tool in ("Grep", "Glob"):
+        return _search_tool_findings(inp, ctx, policy)
     if tool == "Read" or tool in _FILE_WRITE_TOOLS:
         return _file_tool_findings(tool, inp, ctx, policy)
     m = _MCP_RE.match(tool)
     if m:
         return _mcp_findings(m.group(1), m.group(2), inp, ctx, policy)
     return []
+
+
+def _is_push(payload: Mapping[str, Any]) -> bool:
+    tool = str(payload.get("tool_name") or "")
+    if tool.endswith("__push"):
+        return True
+    inp = payload.get("tool_input")
+    command = str(inp.get("command") or "") if isinstance(inp, Mapping) else ""
+    return tool == "Bash" and re.search(r"\bgit\b.*\bpush\b", command) is not None
 
 
 def decide(findings: list[Finding], policy: Policy) -> tuple[str, list[Finding]]:
@@ -182,6 +214,9 @@ def evaluate(
     for warning in policy.warnings:
         print(f"morai-guard: {warning}", file=sys.stderr)
     decision, active = decide(collect_findings(payload, ctx, policy), policy)
+    if policy.degraded and decision == "allow" and _is_push(payload):
+        reason = f"{POLICY_FILE} could not be loaded — protected branches may be incomplete"
+        decision, active = "ask", [("G1", reason)]
     return decision, active, ctx
 
 

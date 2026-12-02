@@ -81,13 +81,24 @@ def _read_small(raw: str, ctx: Context) -> str:
 
 
 def _flag_values(argv: list[str], flags: set[str]) -> Iterator[tuple[str, str]]:
-    """Yield (flag, value) for `--flag value` and `--flag=value` forms."""
+    """Yield (flag, value) for `--f v`, `--f=v`, `-f v`, `-fv` and clustered `-abf v` forms."""
     for i, arg in enumerate(argv):
-        name, eq, val = arg.partition("=")
-        if eq and name in flags:
-            yield name, val
-        elif arg in flags and i + 1 < len(argv):
-            yield arg, argv[i + 1]
+        if arg.startswith("--"):
+            name, eq, val = arg.partition("=")
+            if eq and name in flags:
+                yield name, val
+            elif arg in flags and i + 1 < len(argv):
+                yield arg, argv[i + 1]
+        elif arg.startswith("-") and len(arg) > 1:
+            cluster = arg[1:]
+            for j, ch in enumerate(cluster):
+                if f"-{ch}" in flags:
+                    rest = cluster[j + 1 :]
+                    if rest:
+                        yield f"-{ch}", rest
+                    elif i + 1 < len(argv):
+                        yield f"-{ch}", argv[i + 1]
+                    break
 
 
 def _payload(flag: str, value: str, ctx: Context) -> str:
